@@ -1,5 +1,5 @@
 /* Keeps the app on the phone, so it opens with no signal. Change V whenever a file changes. */
-const V = 'me-3', FILES = ['./', 'index.html', 'config.js', 'manifest.webmanifest', 'lexend.woff2', 'icon-192.png', 'icon-512.png'];
+const V = 'me-5', FILES = ['./', 'index.html', 'config.js', 'manifest.webmanifest', 'lexend.woff2', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('me-') && x !== V).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

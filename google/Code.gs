@@ -37,7 +37,7 @@ const PH = { pre: 'Baseline', post: 'Endline' };
 const CODE_MINUTES = 10, CODE_TRIES = 5;
 
 /* ================= the app talks to this ================= */
-const OPEN = { requestCode: requestCode, verifyCode: verifyCode, signOut: signOut, load: load, save: save, addPerson: addPerson, removePerson: removePerson, exportRows: exportRows };
+const OPEN = { requestCode: requestCode, verifyCode: verifyCode, signOut: signOut, load: load, save: save, addPast: addPast, addPerson: addPerson, removePerson: removePerson, exportRows: exportRows };
 function doPost(e) {
   let out;
   try {
@@ -71,12 +71,31 @@ function addPastData() {
   console.log(n + ' past sessions added.');
   return n;
 }
-function addHistory_() {
-  if (typeof HISTORY === 'undefined') return 0;
+function addHistory_() { return typeof HISTORY === 'undefined' ? 0 : addAll_(HISTORY); }
+
+/** The main account can add past sessions from a file inside the app. */
+function addPast(token, json) {
+  return locked_(() => {
+    const me = main_(token), given = JSON.parse(json), ok = {};
+    Object.keys(given).forEach(id => {
+      const x = given[id]; if (!/^[\w-]{4,60}$/.test(id) || !x || typeof x !== 'object' || !x.students) return;
+      const d = clean_(x, 500), n = Object.keys(d.students || {}).length; if (!n) return;
+      d.facilitator = String(x.facilitator || '').trim().slice(0, 60); d.asked = d.asked || n;
+      if (x.past === true) d.past = true;
+      if (x.apart === true) d.apart = true;
+      if (/^\d{4}-\d\d-\d\d$/.test(x.guess)) d.guess = x.guess;
+      ok[id] = d;
+    });
+    const added = addAll_(ok);
+    if (added) writeTabs_();
+    return JSON.stringify({ added: added, there: Object.keys(ok).length - added, unread: Object.keys(given).length - Object.keys(ok).length, data: pack_(me) });
+  });
+}
+function addAll_(H) {
   const all = sessions_(), sh = tab_(T_SES), ppl = people_(), rows = [];
-  Object.keys(HISTORY).forEach(id => {
+  Object.keys(H).forEach(id => {
     if (all[id]) return;
-    const d = JSON.parse(JSON.stringify(HISTORY[id])), who = String(d.facilitator || '').trim().toLowerCase();
+    const d = JSON.parse(JSON.stringify(H[id])), who = String(d.facilitator || '').trim().toLowerCase();
     const p = ppl.find(x => x.role !== 'main' && x.name.trim().toLowerCase() === who);
     d.owner = p ? p.email : '';
     rows.push([id, d.owner, JSON.stringify(d), new Date()]);
@@ -185,7 +204,8 @@ function save(token, changesJson) {
 }
 
 /** Keeps only the fields the app uses, with sensible values. */
-function clean_(x) {
+function clean_(x, max) {
+  max = max || CONFIG.maxChildren;
   const o = {}, str = (v, n) => String(v == null ? '' : v).slice(0, n);
   if (!x || typeof x !== 'object') return o;
   if (/^\d{4}-\d\d-\d\d$/.test(x.date)) o.date = x.date;
@@ -194,17 +214,19 @@ function clean_(x) {
   if ('cls' in x) o.cls = str(x.cls, 120);
   if ('cat' in x) o.cat = x.cat === 'Adult' ? 'Adult' : 'Child';
   if ('present' in x) o.present = Math.max(0, Math.min(9999, parseInt(x.present, 10) || 0));
-  if ('asked' in x) o.asked = Math.max(1, Math.min(CONFIG.maxChildren, parseInt(x.asked, 10) || 1));
+  if ('asked' in x) o.asked = Math.max(1, Math.min(max, parseInt(x.asked, 10) || 1));
   ['doneB', 'doneE', 'deleted'].forEach(k => { if (k in x) o[k] = x[k] === true; });
   if (Number(x.createdAt) > 0) o.createdAt = Number(x.createdAt);
   if (x.students && typeof x.students === 'object') {
     o.students = {};
-    for (let i = 1; i <= CONFIG.maxChildren; i++) {
+    for (let i = 1; i <= max; i++) {
       const s = x.students['s' + i]; if (!s || typeof s !== 'object') continue;
       const t = o.students['s' + i] = {};
       if ('name' in s) t.name = str(s.name, 20);
       if ('cls' in s) t.cls = CONFIG.classes.indexOf(s.cls) >= 0 ? s.cls : '';
       if ('gender' in s && CONFIG.genders.indexOf(s.gender) >= 0) t.gender = s.gender;
+      if (Number(s.age) > 0 && Number(s.age) < 120) t.age = Number(s.age);
+      if (s.cat === 'Adult' || s.cat === 'Child') t.cat = s.cat;
       ['pre', 'post'].forEach(ph => {
         if (!s[ph] || typeof s[ph] !== 'object') return;
         t[ph] = {};
@@ -214,6 +236,7 @@ function clean_(x) {
             t[ph][q.k] = q.multi ? parts.join('; ') : (parts[0] || '');
           }
           if (q.other && (q.k + 'x') in s[ph]) t[ph][q.k + 'x'] = str(s[ph][q.k + 'x'], 40);
+          if ((q.k + 'n') in s[ph]) t[ph][q.k + 'n'] = str(s[ph][q.k + 'n'], 60);
         });
       });
     }
