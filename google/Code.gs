@@ -31,6 +31,7 @@ const CONFIG = {
   ]
 };
 
+const VERSION = '3';
 const T_SES = '_sessions', T_PPL = '_people', T_DEV = '_devices';
 const TABS = { both: 'All forms', pre: 'Baseline', post: 'Endline' };
 const PH = { pre: 'Baseline', post: 'Endline' };
@@ -51,7 +52,7 @@ function doPost(e) {
   }
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
 }
-function doGet() { return ContentService.createTextOutput('The M&E recorder is connected. Open the app from its own link, not this one.'); }
+function doGet() { return ContentService.createTextOutput('The M&E recorder is connected. Version ' + VERSION + '. Open the app from its own link, not this one.'); }
 
 /** Run once from the editor: creates the tabs and asks for permission. */
 function setup() {
@@ -77,10 +78,19 @@ function addHistory_() { return typeof HISTORY === 'undefined' ? 0 : addAll_(HIS
 function addPast(token, json) {
   return locked_(() => {
     const me = main_(token), given = JSON.parse(json), ok = {};
+    // Facilitators named in the file can sign in straight away. They only ever get their own sessions.
+    let people = 0; const list = Array.isArray(given._people) ? given._people.slice(0, 200) : [];
+    delete given._people;
+    list.forEach(p => {
+      const email = mail_(p && p.email), name = String(p && p.name || '').trim().slice(0, 60);
+      if (!email || !name || person_(email)) return;
+      tab_(T_PPL).appendRow([email, safe_(name), 'facilitator', new Date()]); SpreadsheetApp.flush(); people++;
+    });
     Object.keys(given).forEach(id => {
       const x = given[id]; if (!/^[\w-]{4,60}$/.test(id) || !x || typeof x !== 'object' || !x.students) return;
       const d = clean_(x, 500), n = Object.keys(d.students || {}).length; if (!n) return;
       d.facilitator = String(x.facilitator || '').trim().slice(0, 60); d.asked = d.asked || n;
+      if (mail_(x.email)) d.email = mail_(x.email);
       if (x.past === true) d.past = true;
       if (x.apart === true) d.apart = true;
       if (/^\d{4}-\d\d-\d\d$/.test(x.guess)) d.guess = x.guess;
@@ -88,7 +98,7 @@ function addPast(token, json) {
     });
     const added = addAll_(ok);
     if (added) writeTabs_();
-    return JSON.stringify({ added: added, there: Object.keys(ok).length - added, unread: Object.keys(given).length - Object.keys(ok).length, data: pack_(me) });
+    return JSON.stringify({ people: people, added: added, there: Object.keys(ok).length - added, unread: Object.keys(given).length - Object.keys(ok).length, data: pack_(me) });
   });
 }
 function addAll_(H) {
@@ -96,8 +106,8 @@ function addAll_(H) {
   Object.keys(H).forEach(id => {
     if (all[id]) return;
     const d = JSON.parse(JSON.stringify(H[id])), who = String(d.facilitator || '').trim().toLowerCase();
-    const p = ppl.find(x => x.role !== 'main' && x.name.trim().toLowerCase() === who);
-    d.owner = p ? p.email : '';
+    const p = d.email ? null : ppl.find(x => x.role !== 'main' && x.name.trim().toLowerCase() === who);
+    d.owner = mail_(d.email) || (p ? p.email : ''); delete d.email;
     rows.push([id, d.owner, JSON.stringify(d), new Date()]);
   });
   if (rows.length) sh.getRange(sh.getLastRow() + 1, 1, rows.length, 4).setValues(rows);

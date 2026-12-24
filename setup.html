@@ -28,7 +28,7 @@ $('copy').onclick=async()=>{try{await get;await navigator.clipboard.writeText(co
 $('chk').onsubmit=async e=>{e.preventDefault();const u=$('url').value.trim(),r=$('res');$('send').hidden=true;
   if(!/^https:\/\/script\.google\.com\/.+/.test(u)){r.textContent='That is not the right link. It starts with https://script.google.com.';return}
   if(!/\/exec$/.test(u)){r.textContent='The link must end in /exec. Go back to step 10 and click Copy under Web app.';return}
-  r.textContent='Checking…';try{const t=await (await fetch(u)).text();if(!t.startsWith('The M&E recorder is connected'))throw 0;r.textContent='It works. Now send this link to the person setting up the app.';$('wa').href='https://wa.me/?text='+encodeURIComponent(u);$('send').hidden=false}
+  r.textContent='Checking…';try{const t=await (await fetch(u)).text();if(!t.startsWith('The M&E recorder is connected'))throw 0;await get;const now=(code.match(/VERSION = '(\d+)'/)||[])[1],has=(t.match(/Version (\d+)/)||[])[1];if(now&&has!==now){r.textContent='It is connected, but with older code. Do steps 2 to 10 again, then check the new link.';return}r.textContent='It works. Now send this link to the person setting up the app.';$('wa').href='https://wa.me/?text='+encodeURIComponent(u);$('send').hidden=false}
   catch(x){r.textContent='Google is not letting the app in. Most often, Who has access in step 6 is not set to Anyone. Do steps 4 to 10 again and check it.'}};
 </script>
 </body></html>
